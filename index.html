@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TSC 뷰어</title>
+<style>
+  body{
+    margin:0; background:#fff; color:#000;
+    font-family:system-ui,-apple-system,Segoe UI,Roboto,"Noto Sans KR",sans-serif;
+  }
+
+  .topbar{
+    display:flex; align-items:center; justify-content:space-between;
+    padding:12px 14px; border-bottom:2px solid #000;
+    gap:12px; flex-wrap:wrap;
+  }
+
+  .left{
+    display:flex; align-items:center; gap:10px; flex-wrap:wrap;
+  }
+
+  .brand{
+    border:2px solid #000;
+    padding:8px 14px;
+    font-weight:900;
+    min-width:92px;
+    text-align:center;
+    user-select:none;
+  }
+
+  .tabs{ display:flex; gap:8px; flex-wrap:wrap; }
+  .tab{
+    border:2px solid #000;
+    background:#fff; color:#000;
+    padding:8px 12px;
+    font-weight:900;
+    cursor:pointer;
+  }
+  .tab.active{ background:#000; color:#fff; }
+
+  .right{
+    display:flex; align-items:center; gap:10px; flex-wrap:wrap;
+  }
+
+  .fileBox{
+    display:flex; align-items:center; gap:8px;
+    border:2px solid #000;
+    padding:6px 8px;
+  }
+  .fileBox input{
+    border:0; outline:0;
+    font-weight:900;
+    width:160px;
+  }
+  .loadBtn{
+    border:2px solid #000;
+    background:#000; color:#fff;
+    padding:8px 12px;
+    font-weight:900;
+    cursor:pointer;
+  }
+
+  .wrap{ max-width:980px; margin:0 auto; padding:16px 14px 20px; }
+  .status{
+    font-weight:900;
+    font-size:14px;
+    margin:10px 0 14px;
+    text-align:right;
+  }
+
+  .viewerRow{
+    display:grid;
+    grid-template-columns: 64px 1fr 64px;
+    gap:12px;
+    align-items:stretch;
+  }
+
+  .navBtn{
+    border:2px solid #000;
+    background:#fff;
+    cursor:pointer;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    user-select:none;
+    transition:.12s;
+    min-height:60vh;
+  }
+  .navBtn:active{ transform:scale(0.98); }
+  .navBtn span{
+    font-size:34px;
+    font-weight:900;
+    line-height:1;
+  }
+
+  .box{
+    border:2px solid #000;
+    min-height:60vh;
+    padding:18px;
+    white-space:pre-wrap;
+    line-height:1.65;
+    font-size:18px;
+  }
+
+  @media (max-width:760px){
+    .viewerRow{ grid-template-columns: 54px 1fr 54px; }
+    .navBtn span{ font-size:30px; }
+    .box{ font-size:16px; min-height:65vh; }
+    .fileBox input{ width:130px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="left">
+    <div class="brand" id="brand">TSC</div>
+
+    <div class="tabs">
+      <button class="tab active" data-file="TSC4.txt">TSC4</button>
+      <button class="tab" data-file="TSC5.txt">TSC5</button>
+    </div>
+  </div>
+
+  <div class="right">
+    <div class="fileBox" title="직접 파일명을 바꾸고 불러오기 가능">
+      <button class="loadBtn" id="loadBtn">불러오기</button>
+      <input id="fileInput" value="TSC4.txt" />
+    </div>
+  </div>
+</div>
+
+<div class="wrap">
+  <div class="status" id="status">불러오는 중...</div>
+
+  <div class="viewerRow">
+    <div class="navBtn" id="prev" aria-label="이전"><span>‹</span></div>
+
+    <div class="box" id="content">파일 불러오는 중...</div>
+
+    <div class="navBtn" id="next" aria-label="다음"><span>›</span></div>
+  </div>
+</div>
+
+<script>
+  // ✅ 구분자: '-'가 3개 이상이면 전부 구분자로 인정 (---, -----, ---------------- 다 됨)
+  const SEP_REGEX = /\n\s*-{3,}\s*\n/g;
+
+  let pages = [];
+  let idx = 0;
+
+  const $ = (id) => document.getElementById(id);
+
+  function normalize(text){
+    return text.replace(/\r\n/g,"\n").replace(/\r/g,"\n");
+  }
+
+  function splitPages(text){
+    return text
+      .split(SEP_REGEX)
+      .map(s => s.trim())
+      .filter(Boolean);
+  }
+
+  function render(){
+    if(!pages.length){
+      $("status").textContent = "데이터 없음 (파일/구분자 확인)";
+      $("content").textContent = "텍스트 파일에 내용을 넣고, 구분자(--- 또는 -----)로 나눠줘!";
+      return;
+    }
+    if(idx < 0) idx = 0;
+    if(idx >= pages.length) idx = pages.length - 1;
+
+    $("status").textContent = `${idx+1} / ${pages.length}`;
+    $("content").textContent = pages[idx];
+  }
+
+  function next(){
+    if(!pages.length) return;
+    idx = (idx + 1) % pages.length;
+    render();
+  }
+
+  function prev(){
+    if(!pages.length) return;
+    idx = (idx - 1 + pages.length) % pages.length;
+    render();
+  }
+
+  async function loadFile(fileName){
+    $("status").textContent = `불러오는 중... (${fileName})`;
+    $("content").textContent = "불러오는 중...";
+
+    try{
+      const res = await fetch(fileName, { cache: "no-store" });
+      if(!res.ok) throw new Error("fetch failed");
+
+      const text = normalize(await res.text());
+      pages = splitPages(text);
+      idx = 0;
+      render();
+    }catch(e){
+      pages = [];
+      $("status").textContent = "파일 못 불러옴";
+      $("content").textContent =
+        `파일명(${fileName})이 레포 루트에 있는지, 대소문자 포함 정확한지 확인해줘!`;
+    }
+  }
+
+  // 탭 버튼(TSC4/TSC5)
+  document.querySelectorAll(".tab").forEach(btn=>{
+    btn.addEventListener("click", ()=>{
+      document.querySelectorAll(".tab").forEach(b=>b.classList.remove("active"));
+      btn.classList.add("active");
+
+      const f = btn.dataset.file;
+      $("fileInput").value = f;
+      $("brand").textContent = btn.textContent; // 상단 왼쪽 제목도 같이 바꿈
+      document.title = btn.textContent;
+      loadFile(f);
+    });
+  });
+
+  // 불러오기 버튼: input에 적힌 파일명 직접 로드
+  $("loadBtn").addEventListener("click", ()=>{
+    const f = $("fileInput").value.trim();
+    if(!f) return;
+    $("brand").textContent = f.replace(/\..*$/,""); // 확장자 빼고 표시
+    document.title = $("brand").textContent;
+    loadFile(f);
+  });
+
+  // 이전/다음
+  $("next").addEventListener("click", next);
+  $("prev").addEventListener("click", prev);
+
+  // 키보드
+  window.addEventListener("keydown", (e)=>{
+    if(e.key === "ArrowRight") next();
+    if(e.key === "ArrowLeft") prev();
+  });
+
+  // 초기 로드
+  loadFile($("fileInput").value.trim());
+</script>
+
+</body>
+</html>
